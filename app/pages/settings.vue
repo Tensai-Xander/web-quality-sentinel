@@ -64,19 +64,10 @@ const deleteHistory = reactive<Record<string, boolean>>({})
 function siteLines(site: ClientSite) {
   return mergeThresholds(config.value!.thresholds, site.thresholds)
 }
+/** Edits the page's stored overrides (not the effective lines), so a value equal to the site's line survives a save. */
 function startPageEdit(site: ClientSite, p: ClientPage) {
-  const thresholds = linesForm(pageOverrides(site, p))
+  const thresholds = linesForm(p.overrides)
   pageEdit[`${site.id}/${p.id}`] = { label: p.label, path: p.path, thresholds }
-}
-/** Per-page overrides = effective lines that differ from the site's. */
-function pageOverrides(site: ClientSite, p: ClientPage): ThresholdOverrides {
-  const base = siteLines(site)
-  const out: ThresholdOverrides = {}
-  for (const m of THRESHOLD_METRICS)
-    for (const level of LEVELS)
-      if (p.thresholds[m][level] !== base[m][level])
-        out[m] = { ...out[m], [level]: p.thresholds[m][level] }
-  return out
 }
 /** "90 / 50", "2.50 s / 4.00 s": the warn line, then the fail line. */
 function formatLine(m: string, line: ThresholdLine) {
@@ -463,7 +454,7 @@ function alreadyHas(site: ClientSite, path: string) {
               <td>
                 <strong>{{ p.label }}</strong>
                 <span
-                  v-if="Object.keys(pageOverrides(s, p)).length"
+                  v-if="Object.keys(p.overrides).length"
                   class="pill"
                   style="margin-left: 0.4em"
                   title="This page has its own thresholds"
