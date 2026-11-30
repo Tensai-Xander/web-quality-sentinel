@@ -395,6 +395,16 @@ td.edit-page input {
   padding: 0.3rem 0.35rem;
   text-align: right;
 }
+.site-thresholds {
+  margin-top: 0.5rem;
+  gap: 0.5rem 1rem;
+}
+.site-thresholds label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
 
 .filters {
   margin-bottom: 0.6rem;

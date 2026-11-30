@@ -8,6 +8,7 @@ export default defineEventHandler(() => {
         ...p,
         url: pageUrl(site, p),
         thresholds: thresholdsFor(site, p),
+        overrides: p.thresholds ?? {},
       })),
     })),
     sitesFile: SITES_FILE,

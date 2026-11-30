@@ -1,6 +1,17 @@
-import type { SentinelConfig, SiteConfig, PageConfig, Thresholds } from '~~/shared/types/sentinel'
+import type {
+  SentinelConfig,
+  SiteConfig,
+  PageConfig,
+  Thresholds,
+  ThresholdOverrides,
+} from '~~/shared/types/sentinel'
 
-export type ClientPage = PageConfig & { url: string; thresholds: Thresholds }
+/** `thresholds` are the effective lines (global → site → page); `overrides` the page's own stored values. */
+export type ClientPage = PageConfig & {
+  url: string
+  thresholds: Thresholds
+  overrides: ThresholdOverrides
+}
 export interface ClientSite extends Omit<SiteConfig, 'pages'> {
   pages: ClientPage[]
 }
