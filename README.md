@@ -158,8 +158,8 @@ values. TBT and FCP are lab-only metrics; their lines are the ones Lighthouse us
 (mobile). The thresholds are applied to the lab (Lighthouse) values of each run. Lighthouse
 colours desktop runs with stricter internal bands (e.g. LCP 1.2 s / 2.4 s); the tool keeps the
 single official set above for both devices, as PSI's own report does. Change the lines in
-`sentinel.config.ts`, or per site / page in Settings (Edit → two inputs per metric, empty =
-default). A site or page override may set only one of the two lines, e.g.
+`sentinel.config.ts`, or in Settings per site ("Edit site") and per page (Edit) — two inputs per
+metric, empty = inherit from the level above (global → site → page). A site or page override may set only one of the two lines, e.g.
 `"thresholds": { "performance": { "warn": 70 } }`.
 
 Restart the dev server after editing `sentinel.config.ts` (`sentinel.sites.json` is re-read automatically). Environment variables (`.env`):

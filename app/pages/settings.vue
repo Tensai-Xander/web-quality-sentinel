@@ -65,10 +65,7 @@ function siteLines(site: ClientSite) {
   return mergeThresholds(config.value!.thresholds, site.thresholds)
 }
 function startPageEdit(site: ClientSite, p: ClientPage) {
-  const overrides = pageOverrides(site, p)
-  const thresholds: Record<string, LineForm> = {}
-  for (const m of THRESHOLD_METRICS)
-    thresholds[m] = { warn: overrides[m]?.warn ?? null, fail: overrides[m]?.fail ?? null }
+  const thresholds = linesForm(pageOverrides(site, p))
   pageEdit[`${site.id}/${p.id}`] = { label: p.label, path: p.path, thresholds }
 }
 /** Per-page overrides = effective lines that differ from the site's. */
@@ -85,19 +82,30 @@ function pageOverrides(site: ClientSite, p: ClientPage): ThresholdOverrides {
 function formatLine(m: string, line: ThresholdLine) {
   return `${formatMetric(m, line.warn)} / ${formatMetric(m, line.fail)}`
 }
-async function savePage(site: ClientSite, p: ClientPage) {
-  const key = `${site.id}/${p.id}`
-  const f = pageEdit[key]!
+/** Form inputs for a set of overrides: one `{ warn, fail }` per metric, `null` = inherit. */
+function linesForm(overrides: ThresholdOverrides = {}) {
+  const thresholds: Record<string, LineForm> = {}
+  for (const m of THRESHOLD_METRICS)
+    thresholds[m] = { warn: overrides[m]?.warn ?? null, fail: overrides[m]?.fail ?? null }
+  return thresholds
+}
+/** Back from the form: only the filled-in values are kept as overrides. */
+function formOverrides(form: Record<string, LineForm>): ThresholdOverrides {
   const thresholds: ThresholdOverrides = {}
   for (const m of THRESHOLD_METRICS)
     for (const level of LEVELS) {
-      const v = f.thresholds[m]![level]
+      const v = form[m]![level]
       if (v != null && v !== ('' as unknown)) thresholds[m] = { ...thresholds[m], [level]: v }
     }
+  return thresholds
+}
+async function savePage(site: ClientSite, p: ClientPage) {
+  const key = `${site.id}/${p.id}`
+  const f = pageEdit[key]!
   const r = await call(key, () =>
     api(`/api/sites/${site.id}/pages/${p.id}`, {
       method: 'PATCH',
-      body: { label: f.label, path: f.path, thresholds },
+      body: { label: f.label, path: f.path, thresholds: formOverrides(f.thresholds) },
     })
   )
   if (r) drop(pageEdit, key)
@@ -127,12 +135,27 @@ async function removePage(site: ClientSite, p: ClientPage) {
 }
 
 /* ---------- sites ---------- */
-const siteEdit = reactive<Record<string, { name: string; baseUrl: string }>>({})
+type SiteForm = { name: string; baseUrl: string; thresholds: Record<string, LineForm> }
+const siteEdit = reactive<Record<string, SiteForm>>({})
 const newSite = reactive({ name: '', baseUrl: '', fromSitemap: true })
 
+/** Site overrides are stored as such (`site.thresholds`), unlike pages whose lines come merged. */
+function startSiteEdit(site: ClientSite) {
+  siteEdit[site.id] = {
+    name: site.name,
+    baseUrl: site.baseUrl,
+    thresholds: linesForm(site.thresholds),
+  }
+}
+const hasSiteOverrides = (site: ClientSite) => Object.keys(site.thresholds ?? {}).length > 0
 async function saveSite(site: ClientSite) {
   const f = siteEdit[site.id]!
-  const r = await call(site.id, () => api(`/api/sites/${site.id}`, { method: 'PATCH', body: f }))
+  const r = await call(site.id, () =>
+    api(`/api/sites/${site.id}`, {
+      method: 'PATCH',
+      body: { name: f.name, baseUrl: f.baseUrl, thresholds: formOverrides(f.thresholds) },
+    })
+  )
   if (r) drop(siteEdit, site.id)
 }
 async function removeSite(site: ClientSite) {
@@ -264,21 +287,49 @@ function alreadyHas(site: ClientSite, path: string) {
           <template v-if="!siteEdit[s.id]">
             <h2 style="margin: 0">
               {{ s.name }} <code class="muted small">{{ s.id }}</code>
+              <span
+                v-if="hasSiteOverrides(s)"
+                class="pill"
+                style="margin-left: 0.4em; font-weight: normal"
+                title="This site has its own thresholds (its pages inherit them)"
+                >custom thresholds</span
+              >
             </h2>
             <div class="muted small">
               <a :href="s.baseUrl" target="_blank" rel="noopener">{{ s.baseUrl }}</a>
               · {{ s.pages.length }} pages
             </div>
           </template>
-          <div v-else class="row">
-            <input v-model="siteEdit[s.id]!.name" placeholder="Name" style="width: 200px" />
-            <input
-              v-model="siteEdit[s.id]!.baseUrl"
-              placeholder="https://www.example.com"
-              style="width: 320px"
-            />
-            <button class="primary" :disabled="busy" @click="saveSite(s)">Save</button>
-            <button :disabled="busy" @click="drop(siteEdit, s.id)">Cancel</button>
+          <div v-else>
+            <div class="row">
+              <input v-model="siteEdit[s.id]!.name" placeholder="Name" style="width: 200px" />
+              <input
+                v-model="siteEdit[s.id]!.baseUrl"
+                placeholder="https://www.example.com"
+                style="width: 320px"
+              />
+              <button class="primary" :disabled="busy" @click="saveSite(s)">Save</button>
+              <button :disabled="busy" @click="drop(siteEdit, s.id)">Cancel</button>
+            </div>
+            <div class="row site-thresholds">
+              <span class="muted small"
+                >Thresholds for all pages of this site (warn / fail, empty = default):</span
+              >
+              <label v-for="m in THRESHOLD_METRICS" :key="m" class="small">
+                {{ METRIC_LABELS[m] }} {{ isScoreMetric(m) ? '<' : '>' }}
+                <input
+                  v-for="level in LEVELS"
+                  :key="level"
+                  v-model.number="siteEdit[s.id]!.thresholds[m]![level]"
+                  type="number"
+                  :step="m === 'cls' ? 0.01 : 1"
+                  min="0"
+                  :placeholder="String(config.thresholds[m][level])"
+                  class="threshold-input"
+                  :title="`${METRIC_LABELS[m]} ${level} line${m === 'cls' ? '' : isScoreMetric(m) ? ' (score)' : ' (ms)'} — leave empty to use the default (${formatMetric(m, config.thresholds[m][level])})`"
+                />
+              </label>
+            </div>
           </div>
         </div>
         <div class="row">
@@ -290,7 +341,8 @@ function alreadyHas(site: ClientSite, path: string) {
           >
           <button
             :disabled="busy || isRunning(s.id)"
-            @click="siteEdit[s.id] = { name: s.name, baseUrl: s.baseUrl }"
+            title="Edit name, URL and the thresholds of all its pages"
+            @click="startSiteEdit(s)"
           >
             Edit site
           </button>
@@ -539,8 +591,8 @@ function alreadyHas(site: ClientSite, path: string) {
       </table>
       <p class="muted small" style="margin: 0.4rem 0 0">
         Threshold lines (warn / fail), from Google's colour bands: scores alert when below a line,
-        timings when above it. Defaults come from <code>sentinel.config.ts</code>; a page's own
-        lines are set with Edit (empty = default).
+        timings when above it. Defaults come from <code>sentinel.config.ts</code>; the lines of a
+        whole site are set with "Edit site", a page's own lines with Edit (empty = inherit).
       </p>
     </section>
 
